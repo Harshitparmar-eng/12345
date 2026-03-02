@@ -1,0 +1,129 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <Keypad.h>
+#include <math.h>
+
+// Initialize the I2C LCD at address 0x27 with 16 columns and 2 rows
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// Keypad configuration
+const byte ROWS = 4;
+const byte COLS = 4;
+char keys[ROWS][COLS] = {
+  {'1', '2', '3', 'S'},
+  {'4', '5', '6', 'C'},
+  {'7', '8', '9', 'T'},
+  {'*', '0', '#', 'D'}
+};
+byte rowPins[ROWS] = {9, 8, 7, 6}; // Connect to the row pinouts of the keypad
+byte colPins[COLS] = {5, 4, 3, 2}; // Connect to the column pinouts of the keypad
+Keypad keypad = Keypad(makeKeymap(keys), rowPins, colPins, ROWS, COLS);
+
+// Enumeration for program states
+enum State {
+  MAIN_MENU,
+  INPUT_ANGLE,
+  DISPLAY_RESULT
+};
+
+State currentState = MAIN_MENU;
+char selectedFunction = '\0';
+String angleStr = "";
+
+void setup() {
+  lcd.begin();
+  lcd.backlight();
+  displayMainMenu();
+}
+
+void loop() {
+  char key = keypad.getKey();
+
+  if (key) {
+    switch (currentState) {
+      case MAIN_MENU:
+        handleMainMenu(key);
+        break;
+      case INPUT_ANGLE:
+        handleAngleInput(key);
+        break;
+      case DISPLAY_RESULT:
+        // In this state, we wait for the user to press '*' to return to the main menu
+        if (key == '*') {
+          currentState = MAIN_MENU;
+          displayMainMenu();
+        }
+        break;
+    }
+  }
+}
+
+void displayMainMenu() {
+  lcd.clear();
+  lcd.print("Select function:");
+  lcd.setCursor(0, 1);
+  lcd.print("S:sin C:cos T:tan");
+}
+
+void handleMainMenu(char key) {
+  if (key == 'S' || key == 'C' || key == 'T') {
+    selectedFunction = key;
+    currentState = INPUT_ANGLE;
+    lcd.clear();
+    lcd.print("Enter angle (0-360):");
+    angleStr = "";
+  }
+}
+
+void handleAngleInput(char key) {
+  if (key >= '0' && key <= '9') {
+    angleStr += key;
+    lcd.setCursor(0, 1);
+    lcd.print(angleStr);
+  } else if (key == '#') { // '#' key as Enter
+    int angle = angleStr.toInt();
+    if (angle >= 0 && angle <= 360) {
+      displayTrigValue(angle, selectedFunction);
+      currentState = DISPLAY_RESULT;
+    } else {
+      lcd.clear();
+      lcd.print("Invalid angle");
+      delay(2000);
+      lcd.clear();
+      lcd.print("Enter angle (0-360):");
+      angleStr = "";
+    }
+  } else if (key == '*') { // '*' key to return to main menu
+    currentState = MAIN_MENU;
+    displayMainMenu();
+  }
+}
+
+void displayTrigValue(int angle, char function) {
+  double radians = angle * (PI / 180.0);
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Angle: ");
+  lcd.print(angle);
+  lcd.setCursor(0, 1);
+  switch (function) {
+    case 'S':
+      lcd.print("Sin: ");
+      lcd.print(sin(radians), 4);
+      break;
+    case 'C':
+      lcd.print("Cos: ");
+      lcd.print(cos(radians), 4);
+      break;
+    case 'T':
+      lcd.print("Tan: ");
+      if (cos(radians) == 0) {
+        lcd.print("undef");
+      } else {
+        lcd.print(tan(radians), 4);
+      }
+      break;
+  }
+  lcd.setCursor(0, 1);
+  lcd.print("Press * for menu");
+}
